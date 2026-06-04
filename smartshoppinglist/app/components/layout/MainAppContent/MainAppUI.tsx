@@ -19,22 +19,6 @@ import { useMainAppLogic } from './useMainAppLogic'
 import { LoadingOverlay } from '../../ui/LoadingOverlay'
 import { LoginFormUI } from '../../forms/LoginForm/LoginFormUI'
 
-// Import connection test for debugging
-import '../../../utils/testSupabase'
-import '../../../utils/testAuth'
-import '../../../utils/directSupabaseTest'
-
-// Add test tools in development
-if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
-  const script = document.createElement('script')
-  script.src = '/test-tools.js'
-  document.head.appendChild(script)
-  
-  // Add auth helper for password management
-  const authHelper = document.createElement('script')
-  authHelper.src = '/auth-helper.js'
-  document.head.appendChild(authHelper)
-}
 
 export const MainAppUI = React.memo(() => {
   const { renderState, shouldShowGuestNotification } = useMainAppLogic()

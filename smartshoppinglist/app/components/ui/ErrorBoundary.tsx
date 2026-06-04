@@ -28,14 +28,16 @@ const DefaultErrorFallback: React.FC<{ error: Error; resetError: () => void }> =
       <p className="text-gray-600 mb-4">
         אירעה שגיאה לא צפויה. אנא נסה שנית.
       </p>
-      <details className="text-left mb-4">
-        <summary className="cursor-pointer text-sm text-gray-500 mb-2">
-          פרטי השגיאה
-        </summary>
-        <pre className="text-xs bg-gray-100 p-2 rounded overflow-auto max-h-32">
-          {error.message}
-        </pre>
-      </details>
+      {process.env.NODE_ENV === 'development' && (
+        <details className="text-left mb-4">
+          <summary className="cursor-pointer text-sm text-gray-500 mb-2">
+            פרטי השגיאה
+          </summary>
+          <pre className="text-xs bg-gray-100 p-2 rounded overflow-auto max-h-32">
+            {error.message}
+          </pre>
+        </details>
+      )}
       <div className="flex gap-2 justify-center">
         <button
           onClick={resetError}

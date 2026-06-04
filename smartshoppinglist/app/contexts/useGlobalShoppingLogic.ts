@@ -63,16 +63,17 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
   useEffect(() => {
     if (itemName.value.trim().length >= 2) {
       const suggested = suggestCategoryForProduct(itemName.value)
-      
+
       if (suggested && suggested !== newItemCategory && suggested !== 'אחר') {
         setNewItemCategory(suggested as Category)
         setAutoChangedCategory(true)
         setShowCategorySuggestion(false)
-        
-        // Hide notification after 4 seconds
-        setTimeout(() => {
+
+        const timer = setTimeout(() => {
           setAutoChangedCategory(false)
         }, 4000)
+
+        return () => clearTimeout(timer)
       }
     } else {
       if (autoChangedCategory) {
@@ -250,12 +251,12 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
       
       await itemsStore.deleteItem(id)
       playDelete()
-      showError(`${item.name} הוסר מהרשימה`)
+      showInfo(`${item.name} הוסר מהרשימה`)
     } catch (error) {
       console.error('Error deleting item:', error)
       showError('שגיאה במחיקת הפריט')
     }
-  }, [itemsStore, playDelete, showError])
+  }, [itemsStore, playDelete, showError, showInfo])
 
   const clearPurchasedItems = useCallback(async () => {
     try {
@@ -285,10 +286,7 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
         return
       }
 
-      // Move all cart items back to pending
-      for (const item of computedValues.cartItems) {
-        await itemsStore.toggleInCart(item.id)
-      }
+      await Promise.all(computedValues.cartItems.map(item => itemsStore.toggleInCart(item.id)))
       
       playDelete()
       showInfo(`${cartItemsCount} פריטים הוחזרו לרשימת הקניות`)

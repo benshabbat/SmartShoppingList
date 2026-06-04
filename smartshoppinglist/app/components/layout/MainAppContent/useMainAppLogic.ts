@@ -13,6 +13,7 @@ export const useMainAppLogic = () => {
     showTutorial,
     openDataImportModal,
     showSuccess,
+    showError,
     items: _items,
     shouldShowGuestExplanation
   } = useGlobalShopping()
@@ -77,8 +78,8 @@ export const useMainAppLogic = () => {
   // Handle app errors
   const handleAppError = useCallback((error: Error) => {
     console.error('App error:', error)
-    showSuccess('אירעה שגיאה באפליקציה')
-  }, [showSuccess])
+    showError('אירעה שגיאה באפליקציה')
+  }, [showError])
 
   // Check if we should show guest notification
   const shouldShowGuestNotification = useMemo(() => {

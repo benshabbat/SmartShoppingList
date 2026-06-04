@@ -31,8 +31,8 @@ export const SmartSuggestions = () => {
       </p>
       
       <div className="space-y-3">
-        {suggestions.map((suggestion, index) => (
-          <div key={index} className="flex items-center justify-between bg-white rounded-xl p-4 shadow-sm border border-amber-100 hover:shadow-md transition-all">
+        {suggestions.map((suggestion) => (
+          <div key={suggestion.id} className="flex items-center justify-between bg-white rounded-xl p-4 shadow-sm border border-amber-100 hover:shadow-md transition-all">
             <button
               onClick={() => handleAddSuggestion(suggestion.name)}
               className={`px-4 py-2 ${gradientStyles.warning} text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-all duration-200 font-medium shadow-md hover:shadow-lg transform hover:scale-105`}

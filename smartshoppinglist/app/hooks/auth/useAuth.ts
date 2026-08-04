@@ -83,17 +83,46 @@ export function useCurrentUser() {
 }
 
 /**
+ * Shared wrapper for auth mutations - manages the loading flag and
+ * translates errors into a toast
+ */
+function useAuthMutation<TData, TVariables>(options: {
+  mutationFn: (variables: TVariables) => Promise<TData>
+  onSuccess: (data: TData) => void
+}) {
+  const { setLoading } = useAuthStore()
+  const { addToast } = useUIStore()
+
+  return useMutation({
+    mutationFn: (variables: TVariables) => {
+      setLoading(true)
+      return options.mutationFn(variables)
+    },
+    onSuccess: (data: TData) => {
+      options.onSuccess(data)
+      setLoading(false)
+    },
+    onError: (error: Error) => {
+      setLoading(false)
+      addToast({
+        message: AuthErrorHandler.translateError(error),
+        type: 'error',
+        duration: 5000,
+      })
+    },
+  })
+}
+
+/**
  * Login mutation hook
  */
 export function useLogin() {
   const queryClient = useQueryClient()
-  const { setUser, setLoading } = useAuthStore()
+  const { setUser } = useAuthStore()
   const { addToast } = useUIStore()
 
-  return useMutation({
+  return useAuthMutation({
     mutationFn: async ({ email, password }: LoginCredentials) => {
-      setLoading(true)
-
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -121,15 +150,6 @@ export function useLogin() {
           duration: 3000,
         })
       }
-      setLoading(false)
-    },
-    onError: (error: Error) => {
-      setLoading(false)
-      addToast({
-        message: AuthErrorHandler.translateError(error),
-        type: 'error',
-        duration: 5000,
-      })
     },
   })
 }
@@ -139,13 +159,10 @@ export function useLogin() {
  */
 export function useSignUp() {
   const queryClient = useQueryClient()
-  const { setLoading } = useAuthStore()
   const { addToast } = useUIStore()
 
-  return useMutation({
+  return useAuthMutation({
     mutationFn: async ({ email, password, options }: SignUpCredentials) => {
-      setLoading(true)
-
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -164,15 +181,6 @@ export function useSignUp() {
       addToast({
         message: 'החשבון נוצר בהצלחה! בדוק את תיבת המייל שלך לאימות.',
         type: 'success',
-        duration: 5000,
-      })
-      setLoading(false)
-    },
-    onError: (error: Error) => {
-      setLoading(false)
-      addToast({
-        message: AuthErrorHandler.translateError(error),
-        type: 'error',
         duration: 5000,
       })
     },

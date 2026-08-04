@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Download, FileText, Share2, Copy, Check, Clock } from 'lucide-react'
 import { useGlobalShopping } from '../../contexts/GlobalShoppingContext'
-import { formatDate, logger } from '../../utils'
+import { formatDate, logger, downloadBlob } from '../../utils'
 import { ScheduledExport } from './ScheduledExport'
 
 // Advanced export utilities
@@ -22,28 +22,11 @@ const generateCSV = (data: Record<string, unknown>[], _filename: string) => {
 }
 
 const downloadCSV = (csvContent: string, filename: string) => {
-  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${filename}.csv`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  downloadBlob('\uFEFF' + csvContent, `${filename}.csv`, 'text/csv;charset=utf-8')
 }
 
 const downloadJSON = (data: unknown, filename: string) => {
-  const jsonContent = JSON.stringify(data, null, 2)
-  const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${filename}.json`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  downloadBlob(JSON.stringify(data, null, 2), `${filename}.json`, 'application/json;charset=utf-8')
 }
 
 export const DataExport: React.FC = () => {
@@ -183,10 +166,16 @@ export const DataExport: React.FC = () => {
     }
   }
 
-  const generateSimpleList = () => {
+  // Shared by the simple/shopping formats - pending items grouped by category
+  const getPendingItemsByCategory = () => {
     const pendingItems = items.filter(item => !item.isPurchased)
     const categories = [...new Set(pendingItems.map(item => item.category))]
-    
+    return { pendingItems, categories }
+  }
+
+  const generateSimpleList = () => {
+    const { pendingItems, categories } = getPendingItemsByCategory()
+
     let output = '🛒 רשימת קניות\n'
     output += '================\n\n'
     
@@ -332,9 +321,8 @@ export const DataExport: React.FC = () => {
   }
 
   const generateShoppingFormat = () => {
-    const pendingItems = items.filter(item => !item.isPurchased)
-    const categories = [...new Set(pendingItems.map(item => item.category))]
-    
+    const { pendingItems, categories } = getPendingItemsByCategory()
+
     let output = '🛒 רשימת קניות לחנות\n'
     output += '===================\n\n'
     
@@ -382,15 +370,8 @@ export const DataExport: React.FC = () => {
 
   const downloadFile = () => {
     const data = getExportData()
-    const blob = new Blob([data], { type: 'text/plain;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `רשימת-קניות-${new Date().toISOString().split('T')[0]}.txt`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
+    const timestamp = new Date().toISOString().split('T')[0]
+    downloadBlob(data, `רשימת-קניות-${timestamp}.txt`, 'text/plain;charset=utf-8')
   }
 
   const shareData = async () => {

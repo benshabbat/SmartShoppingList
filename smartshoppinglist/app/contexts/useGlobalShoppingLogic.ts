@@ -3,7 +3,7 @@
  * Centralized business logic for the global shopping context
  */
 
-import { useCallback, useMemo, useEffect, useState } from 'react'
+import { useCallback, useMemo, useEffect, useState, useRef } from 'react'
 import { useShoppingDataStore } from '../stores/data/shoppingDataStore'
 import { useUIStore } from '../stores/ui/uiStore'
 import { useAuth } from '../hooks'
@@ -34,8 +34,11 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
   const itemsStore = useShoppingDataStore()
   const uiStore = useUIStore()
   
-  // Error handlers
-  const asyncHandler = createAsyncHandler('GlobalShoppingLogic', showError)
+  // Error handlers (memoized so dependent callbacks stay stable)
+  const asyncHandler = useMemo(
+    () => createAsyncHandler('GlobalShoppingLogic', showError),
+    [showError]
+  )
   
   // === ADD ITEM FORM STATE AND LOGIC ===
   // Form field with validation
@@ -63,16 +66,17 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
   useEffect(() => {
     if (itemName.value.trim().length >= 2) {
       const suggested = suggestCategoryForProduct(itemName.value)
-      
+
       if (suggested && suggested !== newItemCategory && suggested !== 'אחר') {
         setNewItemCategory(suggested as Category)
         setAutoChangedCategory(true)
         setShowCategorySuggestion(false)
-        
+
         // Hide notification after 4 seconds
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           setAutoChangedCategory(false)
         }, 4000)
+        return () => clearTimeout(timer)
       }
     } else {
       if (autoChangedCategory) {
@@ -121,29 +125,21 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
 
   // === END ADD ITEM FORM LOGIC ===
   
-  // App initialization and item loading
+  // App initialization and item loading — runs only when the user actually changes.
+  // Uses getState() so a store mutation doesn't re-trigger initialization.
   useEffect(() => {
-    const initializeApp = () => {
-      // Log app initialization
-      console.log('App initialized for user:', user?.id || 'guest')
-      
-      // Initialize store with current user
-      if (typeof window !== 'undefined') {
-        itemsStore.initializeStore(user?.id || 'guest')
-      }
-    }
-    
-    initializeApp()
-  }, [user?.id, itemsStore])
+    useShoppingDataStore.getState().initializeStore(user?.id || 'guest')
+  }, [user?.id])
 
-  // Show welcome message when user transitions from guest to logged in
+  // Show welcome message once per logged-in user (not on every store update)
+  const welcomedUserIdRef = useRef<string | null>(null)
   useEffect(() => {
-    if (user && !isGuest && user.user_metadata) {
-      // Only show welcome for real users (not guests)
-      const userName = user.user_metadata.full_name || user.email
-      uiStore.showWelcome(userName)
+    if (user && !isGuest && welcomedUserIdRef.current !== user.id) {
+      welcomedUserIdRef.current = user.id
+      const userName = user.user_metadata?.full_name || user.email
+      useUIStore.getState().showWelcome(userName)
     }
-  }, [user, isGuest, uiStore])
+  }, [user, isGuest])
 
   // Advanced computed values with memoization using utility functions
   const computedValues = useMemo(() => {
@@ -250,12 +246,12 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
       
       await itemsStore.deleteItem(id)
       playDelete()
-      showError(`${item.name} הוסר מהרשימה`)
+      showInfo(`${item.name} הוסר מהרשימה`)
     } catch (error) {
       console.error('Error deleting item:', error)
       showError('שגיאה במחיקת הפריט')
     }
-  }, [itemsStore, playDelete, showError])
+  }, [itemsStore, playDelete, showInfo, showError])
 
   const clearPurchasedItems = useCallback(async () => {
     try {
@@ -391,13 +387,31 @@ export const useGlobalShoppingLogic = (): EnhancedGlobalShoppingContextValue => 
     }
   }, [itemsStore, showSuccess, showError, playAddToCart, user?.id])
 
-  const processReceipt = useCallback((receiptItems: ShoppingItem[], storeName: string) => {
-    showSuccess(`נסרקו ${receiptItems.length} פריטים מ-${storeName}`)
-    uiStore.closeReceiptScanner()
-    
-    // TODO: Add receipt items to the shopping list
-    console.log('Receipt processed:', { receiptItems, storeName })
-  }, [showSuccess, uiStore])
+  const processReceipt = useCallback(async (receiptItems: ShoppingItem[], storeName: string) => {
+    await asyncHandler(async () => {
+      let addedCount = 0
+
+      for (const receiptItem of receiptItems) {
+        const newItem = await itemsStore.addItem(
+          receiptItem.name,
+          receiptItem.category,
+          user?.id || 'guest'
+        )
+        if (newItem) {
+          await itemsStore.updateItem(newItem.id, {
+            isPurchased: true,
+            purchasedAt: receiptItem.purchasedAt || new Date(),
+            purchaseLocation: storeName,
+            price: receiptItem.price
+          })
+          addedCount++
+        }
+      }
+
+      uiStore.closeReceiptScanner()
+      showSuccess(`נוספו ${addedCount} פריטים מהקבלה של ${storeName}`)
+    }, 'שגיאה בעיבוד הקבלה')
+  }, [asyncHandler, itemsStore, user?.id, uiStore, showSuccess])
 
   const submitExpiryModal = useCallback(async (itemsWithExpiry: Array<{ id: string; expiryDate?: Date }>) => {
     try {

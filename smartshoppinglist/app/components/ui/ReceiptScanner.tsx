@@ -13,7 +13,7 @@ import { logger } from '../../utils/core/helpers'
 
 export function ReceiptScanner() {
   // Get functions from global context - NO PROPS DRILLING!
-  const { showReceiptScanner, closeReceiptScanner, processReceipt } = useGlobalShopping()
+  const { showReceiptScanner, closeReceiptScanner, processReceipt, showError } = useGlobalShopping()
   
   const [isProcessing, setIsProcessing] = useState(false)
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null)
@@ -32,43 +32,36 @@ export function ReceiptScanner() {
 
     setIsProcessing(true)
     setProgress(0)
-    
+
+    // סימולציה של התקדמות
+    const progressInterval = setInterval(() => {
+      setProgress(prev => Math.min(prev + 10, 90))
+    }, 500)
+
     try {
       logger.info('📤 מעלה קובץ:', file.name)
-      
-      // סימולציה של התקדמות
-      const progressInterval = setInterval(() => {
-        setProgress(prev => Math.min(prev + 10, 90))
-      }, 500)
-      
-      // עיבוד הקבלה
+
+      // עיבוד הקבלה (הטקסט הגולמי מוחזר יחד עם התוצאה - ריצת OCR אחת)
       const receiptData = await ReceiptOCR.processReceiptImage(file)
-      
-      // שמירת טקסט גולמי לדיבוג
-      try {
-        const rawText = await ReceiptOCR.extractRawText(file)
-        setRawOcrText(rawText)
-      } catch (error) {
-        logger.warn('⚠️ לא ניתן לחלץ טקסט גולמי:', error)
-      }
-      
-      clearInterval(progressInterval)
+      setRawOcrText(receiptData.rawText || '')
+
       setProgress(100)
-      
+
       if (receiptData.items.length === 0) {
-        alert('❌ לא נמצאו פריטים בקבלה.\n\n💡 טיפים:\n• וודא שהתמונה ברורה וחדה\n• צלם ישר מול הקבלה\n• השתמש בתאורה טובה\n• נסה לחתוך את התמונה לחלק הרלוונטי')
+        showError('לא נמצאו פריטים בקבלה. ודא שהתמונה ברורה, צולמה ישר מול הקבלה ובתאורה טובה')
       } else {
         logger.success(`✅ עיבוד הושלם בהצלחה: ${receiptData.items.length} פריטים`)
       }
-      
+
       setReceiptData(receiptData)
       setSelectedItems(new Set(receiptData.items.map((_, index) => index)))
-      
+
     } catch (error) {
       logger.error('❌ שגיאה בעיבוד:', error)
       const errorMessage = error instanceof Error ? error.message : 'שגיאה לא צפויה'
-      alert(`❌ שגיאה בעיבוד הקבלה:\n${errorMessage}\n\n💡 נסה:\n• תמונה איכותית יותר\n• תאורה טובה יותר\n• צילום ישר מול הקבלה`)
+      showError(`שגיאה בעיבוד הקבלה: ${errorMessage}`)
     } finally {
+      clearInterval(progressInterval)
       setIsProcessing(false)
       setProgress(0)
     }

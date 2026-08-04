@@ -49,6 +49,8 @@ export interface ReceiptData {
   storeName: string
   totalAmount: number
   date: Date
+  /** Raw OCR text, kept for debugging/inspection in the scanner UI */
+  rawText?: string
 }
 
 // === CATEGORY TYPES ===

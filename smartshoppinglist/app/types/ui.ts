@@ -101,6 +101,10 @@ export interface UIActions {
   addToast: (toast: Omit<Toast, 'id'>) => void
   removeToast: (id: string) => void
   clearToasts: () => void
+  showSuccess: (message: string, duration?: number) => void
+  showError: (message: string, duration?: number) => void
+  showInfo: (message: string, duration?: number) => void
+  showWarning: (message: string, duration?: number) => void
   
   // === MODAL MANAGEMENT ===
   openModal: (modal: Omit<Modal, 'id'>) => void

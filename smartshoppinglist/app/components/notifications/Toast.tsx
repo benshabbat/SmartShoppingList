@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 import { CheckCircle, AlertCircle, Info, X } from 'lucide-react'
 import { FadeIn } from '../ui/Animations'
-import type { Toast as ToastType, ToastProps, SimpleToastProps } from '../../types'
+import { useUIStore } from '../../stores/ui/uiStore'
+import type { ToastProps, SimpleToastProps } from '../../types'
 
 const ToastComponent = ({ toast, onRemove }: ToastProps) => {
   useEffect(() => {
@@ -18,6 +19,8 @@ const ToastComponent = ({ toast, onRemove }: ToastProps) => {
         return <CheckCircle className="w-5 h-5 text-green-600" />
       case 'error':
         return <AlertCircle className="w-5 h-5 text-red-600" />
+      case 'warning':
+        return <AlertCircle className="w-5 h-5 text-yellow-600" />
       case 'info':
         return <Info className="w-5 h-5 text-blue-600" />
     }
@@ -29,6 +32,8 @@ const ToastComponent = ({ toast, onRemove }: ToastProps) => {
         return 'bg-green-50 border-green-200 text-green-800'
       case 'error':
         return 'bg-red-50 border-red-200 text-red-800'
+      case 'warning':
+        return 'bg-yellow-50 border-yellow-200 text-yellow-800'
       case 'info':
         return 'bg-blue-50 border-blue-200 text-blue-800'
     }
@@ -40,8 +45,8 @@ const ToastComponent = ({ toast, onRemove }: ToastProps) => {
         <div className="flex items-start gap-3">
           {getIcon()}
           <div className="flex-1 text-right">
-            <p className="font-semibold text-sm">{toast.title}</p>
-            {toast.message && (
+            <p className="font-semibold text-sm">{toast.title ?? toast.message}</p>
+            {toast.title && toast.message && (
               <p className="text-xs mt-1 opacity-90">{toast.message}</p>
             )}
           </div>
@@ -63,43 +68,30 @@ export const ToastContainer = () => {
   if (toasts.length === 0) return null
 
   return (
-    <div className="fixed top-4 right-4 z-50 max-w-sm">
+    <div className="fixed top-4 left-4 z-50 max-w-sm">
       {toasts.map(toast => (
         <ToastComponent
           key={toast.id}
           toast={toast}
           onRemove={removeToast}
-          onToggle={() => {}} // Dummy function since we don't need it
         />
       ))}
     </div>
   )
 }
 
-// Toast Hook
+/**
+ * Toast Hook - thin wrapper around the global UI store so every caller
+ * (and ToastContainer) shares the same toast list.
+ */
 export const useToasts = () => {
-  const [toasts, setToasts] = useState<ToastType[]>([])
-
-  const addToast = (toast: Omit<ToastType, 'id'>) => {
-    const id = Math.random().toString(36).substr(2, 9)
-    setToasts(prev => [...prev, { ...toast, id }])
-  }
-
-  const removeToast = (id: string) => {
-    setToasts(prev => prev.filter(toast => toast.id !== id))
-  }
-
-  const showSuccess = (title: string, message?: string) => {
-    addToast({ type: 'success', title, message: message || '' })
-  }
-
-  const showError = (title: string, message?: string) => {
-    addToast({ type: 'error', title, message: message || '' })
-  }
-
-  const showInfo = (title: string, message?: string) => {
-    addToast({ type: 'info', title, message: message || '' })
-  }
+  const toasts = useUIStore((state) => state.toasts)
+  const addToast = useUIStore((state) => state.addToast)
+  const removeToast = useUIStore((state) => state.removeToast)
+  const showSuccess = useUIStore((state) => state.showSuccess)
+  const showError = useUIStore((state) => state.showError)
+  const showInfo = useUIStore((state) => state.showInfo)
+  const showWarning = useUIStore((state) => state.showWarning)
 
   return {
     toasts,
@@ -107,7 +99,8 @@ export const useToasts = () => {
     removeToast,
     showSuccess,
     showError,
-    showInfo
+    showInfo,
+    showWarning
   }
 }
 

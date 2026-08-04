@@ -7,4 +7,3 @@ export {
   useLogout, 
   useGuestMode 
 } from './useAuth';
-export { useAuthContext } from './useAuthContext';

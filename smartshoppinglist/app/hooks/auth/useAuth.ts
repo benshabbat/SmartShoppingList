@@ -1,10 +1,11 @@
 'use client'
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { supabase } from '../../../lib/supabase'
 import { useAuthStore } from '../../stores/core/authStore'
 import { useUIStore } from '../../stores/ui/uiStore'
+import { AuthErrorHandler } from '../../components/forms/LoginForm/utils'
 import type { User } from '@supabase/supabase-js'
 import type { LoginCredentials, SignUpCredentials } from '../../types'
 
@@ -91,20 +92,17 @@ export function useLogin() {
 
   return useMutation({
     mutationFn: async ({ email, password }: LoginCredentials) => {
-      console.log('🔐 Attempting login for:', email)
       setLoading(true)
-      
+
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
       })
 
       if (error) {
-        console.error('❌ Login error:', error.message)
         throw new Error(error.message)
       }
 
-      console.log('✅ Login successful:', data.user?.email)
       return data
     },
     onSuccess: (data) => {
@@ -114,11 +112,11 @@ export function useLogin() {
           email: data.user.email || '',
           isGuest: false,
         })
-        
+
         queryClient.invalidateQueries({ queryKey: authKeys.all })
-        
+
         addToast({
-          message: 'Successfully logged in!',
+          message: 'התחברת בהצלחה!',
           type: 'success',
           duration: 3000,
         })
@@ -128,7 +126,7 @@ export function useLogin() {
     onError: (error: Error) => {
       setLoading(false)
       addToast({
-        message: error.message || 'Login failed',
+        message: AuthErrorHandler.translateError(error),
         type: 'error',
         duration: 5000,
       })
@@ -146,9 +144,8 @@ export function useSignUp() {
 
   return useMutation({
     mutationFn: async ({ email, password, options }: SignUpCredentials) => {
-      console.log('🔐 Attempting signup for:', email)
       setLoading(true)
-      
+
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -156,18 +153,16 @@ export function useSignUp() {
       })
 
       if (error) {
-        console.error('❌ Signup error:', error.message)
         throw new Error(error.message)
       }
 
-      console.log('✅ Signup successful:', data.user?.email)
       return data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: authKeys.all })
-      
+
       addToast({
-        message: 'Account created successfully! Please check your email for verification.',
+        message: 'החשבון נוצר בהצלחה! בדוק את תיבת המייל שלך לאימות.',
         type: 'success',
         duration: 5000,
       })
@@ -176,7 +171,7 @@ export function useSignUp() {
     onError: (error: Error) => {
       setLoading(false)
       addToast({
-        message: error.message || 'Sign up failed',
+        message: AuthErrorHandler.translateError(error),
         type: 'error',
         duration: 5000,
       })
@@ -203,16 +198,16 @@ export function useLogout() {
     onSuccess: () => {
       logout()
       queryClient.clear()
-      
+
       addToast({
-        message: 'Successfully logged out',
+        message: 'התנתקת בהצלחה',
         type: 'success',
         duration: 3000,
       })
     },
     onError: (error: Error) => {
       addToast({
-        message: error.message || 'Logout failed',
+        message: AuthErrorHandler.translateError(error),
         type: 'error',
         duration: 5000,
       })
@@ -233,16 +228,16 @@ export function useGuestMode() {
     },
     onSuccess: () => {
       switchToGuestMode()
-      
+
       addToast({
-        message: 'Switched to guest mode. Your data will be stored locally.',
+        message: 'עברת למצב אורח. הנתונים יישמרו במכשיר זה.',
         type: 'info',
         duration: 5000,
       })
     },
     onError: () => {
       addToast({
-        message: 'Failed to switch to guest mode',
+        message: 'המעבר למצב אורח נכשל',
         type: 'error',
         duration: 3000,
       })
@@ -259,32 +254,26 @@ export function useAuth() {
 
   // Listen for auth state changes
   useEffect(() => {
-    console.log('🔐 Setting up auth listener')
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        console.log('🔐 Auth state changed:', event, session?.user?.email || 'no user')
-        
         if (event === 'SIGNED_IN' && session?.user) {
-          console.log('✅ User signed in:', session.user.email)
           setUser({
             id: session.user.id,
             email: session.user.email || '',
             isGuest: false,
           })
         } else if (event === 'SIGNED_OUT') {
-          console.log('❌ User signed out')
           logout()
         }
       }
     )
 
     return () => {
-      console.log('🔐 Cleaning up auth listener')
       subscription.unsubscribe()
     }
   }, [setUser, logout])
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     logout()
     if (typeof window !== 'undefined') {
       const keysToRemove = [
@@ -294,38 +283,45 @@ export function useAuth() {
       ]
       keysToRemove.forEach(key => localStorage.removeItem(key))
     }
-    
+
     const { error } = await supabase.auth.signOut()
     if (error) {
       console.error('Error signing out:', error)
     }
-  }
+  }, [logout])
 
-  const signInAsGuest = () => {
+  const signInAsGuest = useCallback(() => {
     switchToGuestMode()
     if (typeof window !== 'undefined') {
       localStorage.setItem('guest_mode', 'true')
     }
-  }
+  }, [switchToGuestMode])
 
-  const switchToAuth = () => {
+  const switchToAuth = useCallback(() => {
     logout()
     if (typeof window !== 'undefined') {
       localStorage.setItem('guest_mode', 'false')
       localStorage.removeItem('guest_notification_dismissed')
     }
-  }
+  }, [logout])
 
-  const authState = {
-    user: user ? {
+  // Memoized so consumers don't re-render (or re-run effects) on every render
+  const authUser = useMemo((): User | null => {
+    if (!user) return null
+    const timestamp = new Date().toISOString()
+    return {
       id: user.id,
       email: user.email,
       user_metadata: { full_name: user.isGuest ? 'אורח' : '' },
       app_metadata: {},
       aud: 'authenticated',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    } as User : null,
+      created_at: timestamp,
+      updated_at: timestamp
+    } as User
+  }, [user])
+
+  return useMemo(() => ({
+    user: authUser,
     session,
     loading: isLoading,
     isGuest: user?.isGuest || false,
@@ -333,7 +329,5 @@ export function useAuth() {
     signOut,
     signInAsGuest,
     switchToAuth,
-  }
-
-  return authState
+  }), [authUser, session, isLoading, user, signOut, signInAsGuest, switchToAuth])
 }

@@ -1,14 +1,5 @@
 /**
- * Contex// Enhanced hooks for specific use cases
-export {
-  useItemActions,
-  useCartOperations,
-  usePurchaseOperations,
-  useModalOperations,
-  useNotifications,
-  useFormOperations,
-  useShoppingDataEnhanced
-} from './EnhancedHooks' - Zero Props Drilling Architecture
+ * Contexts - Zero Props Drilling Architecture
  */
 
 // Main context

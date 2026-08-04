@@ -9,6 +9,7 @@ export * from './data'
 // UI utilities (excluding getAllCategories to avoid conflict)
 export * from './ui/classNames'
 export * from './ui/soundManager'
+export * from './ui/download'
 
 // Validation utilities
 export * from './validation'

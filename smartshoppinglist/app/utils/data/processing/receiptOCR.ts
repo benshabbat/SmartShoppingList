@@ -60,10 +60,11 @@ export class ReceiptOCR {
       
       // OCR עם הגדרות מותאמות לעברית
       const ocrText = await this.performOCR(file)
-      
+
       // עיבוד הטקסט
       const receiptData = this.parseHebrewReceiptText(ocrText)
-      
+      receiptData.rawText = ocrText
+
       logger.info('✅ קבלה עובדה בהצלחה:', receiptData)
       return receiptData
       

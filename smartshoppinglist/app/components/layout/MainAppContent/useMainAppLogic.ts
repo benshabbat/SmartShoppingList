@@ -6,14 +6,16 @@
 import { useCallback, useMemo } from 'react'
 import { useGlobalShopping } from '../../../contexts/GlobalShoppingContext'
 import { useAuth } from '../../../hooks'
+import { useShoppingDataStore } from '../../../stores/data/shoppingDataStore'
 
 export const useMainAppLogic = () => {
   const { loading, user, isGuest } = useAuth()
   const {
     showTutorial,
-    openDataImportModal,
     showSuccess,
-    items: _items,
+    showError,
+    showInfo,
+    items,
     shouldShowGuestExplanation
   } = useGlobalShopping()
 
@@ -27,77 +29,48 @@ export const useMainAppLogic = () => {
     showTutorial
   }), [loading, isAuthenticated, isGuest, showTutorial])
 
-  // Guest data detection logic
+  // Guest data detection - items created locally (before login) live in the
+  // shopping data store with a 'guest-' / 'offline-' id prefix
   const hasGuestData = useCallback(() => {
-    // Check if there are items in localStorage or session storage
-    if (typeof window === 'undefined') return false
-    
-    try {
-      const guestItems = localStorage.getItem('guestShoppingItems')
-      const guestData = guestItems ? JSON.parse(guestItems) : null
-      return Array.isArray(guestData) && guestData.length > 0
-    } catch (error) {
-      console.error('Error checking guest data:', error)
-      return false
-    }
+    return useShoppingDataStore
+      .getState()
+      .items.some((item) => item.id.startsWith('guest-') || item.id.startsWith('offline-'))
   }, [])
 
-  // Guest data import logic
+  // Guest data import - migration to the account happens automatically on login
+  // (see shoppingDataStore.initializeStore), so this just informs the user
   const handleGuestDataImport = useCallback(() => {
     if (!hasGuestData()) {
-      showSuccess('אין נתוני אורח לייבוא')
+      showInfo('אין נתוני אורח לייבוא')
       return
     }
-
-    try {
-      // In the future, this will trigger the data import modal
-      // For now, just show a success message
-      showSuccess('ייבוא נתוני אורח יתווסף בעתיד')
-      
-      // Clear guest data after import
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('guestShoppingItems')
-      }
-    } catch (error) {
-      console.error('Error importing guest data:', error)
-      showSuccess('שגיאה בייבוא נתוני אורח')
-    }
-  }, [hasGuestData, showSuccess])
+    showInfo('הפריטים שלך יועברו לחשבון באופן אוטומטי בעת ההתחברות')
+  }, [hasGuestData, showInfo])
 
   // Login success handler
   const handleLoginSuccess = useCallback(() => {
-    // Check if there's guest data to import after successful login
     if (hasGuestData()) {
-      openDataImportModal()
+      showSuccess('התחברת בהצלחה! הפריטים ששמרת כאורח מועברים לחשבון שלך')
     } else {
       showSuccess('התחברת בהצלחה!')
     }
-  }, [hasGuestData, openDataImportModal, showSuccess])
+  }, [hasGuestData, showSuccess])
 
   // Handle app errors
   const handleAppError = useCallback((error: Error) => {
     console.error('App error:', error)
-    showSuccess('אירעה שגיאה באפליקציה')
-  }, [showSuccess])
+    showError('אירעה שגיאה באפליקציה')
+  }, [showError])
 
   // Check if we should show guest notification
   const shouldShowGuestNotification = useMemo(() => {
-    return isGuest && hasGuestData() && shouldShowGuestExplanation
-  }, [isGuest, hasGuestData, shouldShowGuestExplanation])
+    return isGuest && items.length > 0 && shouldShowGuestExplanation
+  }, [isGuest, items.length, shouldShowGuestExplanation])
 
   // Render state determination
   const renderState = useMemo((): 'loading' | 'login' | 'main' => {
-    console.log('🎯 Determining render state:', { loading, isAuthenticated, isGuest })
-    
-    if (loading) {
-      console.log('🔄 State: LOADING')
-      return 'loading'
-    }
-    if (!isAuthenticated && !isGuest) {
-      console.log('🔐 State: LOGIN (not authenticated and not guest)')
-      return 'login'
-    }
-    console.log('🏠 State: MAIN')
+    if (loading) return 'loading'
+    if (!isAuthenticated && !isGuest) return 'login'
     return 'main'
   }, [loading, isAuthenticated, isGuest])
 
@@ -106,7 +79,7 @@ export const useMainAppLogic = () => {
     appState,
     renderState,
     shouldShowGuestNotification,
-    
+
     // Computed values
     isAuthenticated,
     isGuest,

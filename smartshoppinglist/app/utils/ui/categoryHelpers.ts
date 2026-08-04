@@ -4,27 +4,10 @@
  */
 
 import { Category } from '../../types'
+import { CATEGORY_EMOJIS as CANONICAL_CATEGORY_EMOJIS } from '../../constants'
 
-// Category to emoji mapping
-const CATEGORY_EMOJIS: Record<string, string> = {
-  'פירות וירקות': '🥬',
-  'מוצרי חלב': '�',
-  'בשר ודגים': '�',
-  'לחם ומאפים': '🍞',
-  'משקאות': '�',
-  'חטיפים ומתוקים': '🍿',
-  'מוצרי ניקיון': '�',
-  'מוצרי היגיינה': '🧴',
-  'מזון יבש': '🌾',
-  'קפואים': '🧊',
-  'שימורים ומוכנים': '🥫',
-  'תבלינים ורטבים': '🧂',
-  'מוצרי בריאות': '💊',
-  'אלכוהול': '🍷',
-  'מוצרי תינוקות': '🍼',
-  'מוצרי חיות מחמד': '🐕',
-  'אחר': '📦'
-}
+// Category to emoji mapping - single source of truth lives in app/constants
+const CATEGORY_EMOJIS: Record<string, string> = CANONICAL_CATEGORY_EMOJIS
 
 // Category display names (Hebrew)
 const CATEGORY_NAMES: Record<string, string> = {

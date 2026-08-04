@@ -74,19 +74,7 @@ export function GuestModeNotification() {
             </div>
             <div className="flex gap-1">
               <button
-                onClick={() => {
-                  const confirmSwitch = confirm(
-                    '⚠️ הודעה חשובה!\n\n' +
-                    'כאשר תעבור למצב התחברות עם חשבון, הנתונים הנוכחיים שנשמרו במכשיר זה לא יימחקו, ' +
-                    'אבל הם גם לא יסונכרנו אוטומטית לחשבון החדש.\n\n' +
-                    'אם יש לך נתונים חשובים, וודא שאתה זוכר אותם או תעשה צילום מסך לפני המעבר.\n\n' +
-                    'האם אתה בטוח שברצונך להמשיך להתחברות?'
-                  )
-                  
-                  if (confirmSwitch) {
-                    switchToAuth()
-                  }
-                }}
+                onClick={switchToAuth}
                 className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-full transition-colors"
                 title="התחבר עם חשבון"
               >

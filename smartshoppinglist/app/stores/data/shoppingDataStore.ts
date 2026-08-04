@@ -14,6 +14,14 @@ import { STORAGE_KEYS } from '../../constants'
 import { generateSuggestions, checkExpiringItems } from '../../utils/core/helpers'
 
 // Helper functions
+// Revive Date fields after JSON rehydration from localStorage
+const reviveItemDates = (item: ShoppingItem): ShoppingItem => ({
+  ...item,
+  addedAt: new Date(item.addedAt),
+  purchasedAt: item.purchasedAt ? new Date(item.purchasedAt) : undefined,
+  expiryDate: item.expiryDate ? new Date(item.expiryDate) : undefined
+})
+
 const mapDbItemToShoppingItem = (dbItem: DbShoppingItem): ShoppingItem => ({
   id: dbItem.id,
   name: dbItem.name,
@@ -26,6 +34,11 @@ const mapDbItemToShoppingItem = (dbItem: DbShoppingItem): ShoppingItem => ({
   purchaseLocation: dbItem.purchase_location,
   price: dbItem.price
 })
+
+// Tracks which user the store was initialized for, plus an in-flight guard so
+// concurrent calls (e.g. React StrictMode double effects) don't run twice.
+let initializedForUserId: string | undefined
+let isInitializing = false
 
 export const useShoppingDataStore = create<ShoppingDataState>()(
   devtools(
@@ -53,8 +66,11 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
 
         // === INITIALIZATION ===
         initializeStore: async (userId?: string) => {
-          const state = get()
-          if (state.isInitialized) return
+          // Re-initialize when the user changes (e.g. guest logs in), but never
+          // run twice for the same user or while a run is already in flight.
+          if (initializedForUserId === userId && (get().isInitialized || isInitializing)) return
+          initializedForUserId = userId
+          isInitializing = true
 
           set((draft) => {
             draft.isLoading = true
@@ -65,9 +81,29 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
             // Only load data from Supabase if we have a valid userId and internet connection
             let items: ShoppingItem[] = []
             let recentPurchases: ShoppingItem[] = []
-            
+
             if (userId && userId !== 'guest') {
               try {
+                // Migrate locally-created guest/offline items into this user's account
+                const localItems = get().items.filter(
+                  (item) => item.id.startsWith('guest-') || item.id.startsWith('offline-')
+                )
+                for (const localItem of localItems) {
+                  try {
+                    await ShoppingItemService.createShoppingItem({
+                      user_id: userId,
+                      name: localItem.name,
+                      category: localItem.category,
+                      expiry_date: localItem.expiryDate ? localItem.expiryDate.toISOString() : undefined,
+                      is_in_cart: localItem.isInCart,
+                      is_purchased: localItem.isPurchased,
+                      added_at: localItem.addedAt.toISOString()
+                    })
+                  } catch (migrationError) {
+                    console.warn('Failed to migrate local item to account:', migrationError)
+                  }
+                }
+
                 const dbItems = await ShoppingItemService.getShoppingItems(userId)
                 items = dbItems.map(mapDbItemToShoppingItem)
                 
@@ -96,11 +132,13 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
                 userId = 'guest'
               }
             }
-            // For guest users, start with empty items array
+            // For guest users, keep whatever was rehydrated from localStorage
 
             set((draft) => {
-              draft.items = items
-              draft.recentPurchases = recentPurchases
+              if (userId && userId !== 'guest') {
+                draft.items = items
+                draft.recentPurchases = recentPurchases
+              }
               draft.isInitialized = true
               draft.lastUpdated = new Date().toISOString()
             })
@@ -112,13 +150,12 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
             console.error('Failed to initialize store:', error)
             set((draft) => {
               draft.error = 'נראה שאין חיבור לאינטרנט. האפליקציה תפעל במצב אורח.'
-              // Still mark as initialized to prevent infinite retries
+              // Still mark as initialized to prevent infinite retries.
+              // Keep locally-stored items so offline/guest data isn't wiped.
               draft.isInitialized = true
-              // Start with empty items for offline mode
-              draft.items = []
-              draft.recentPurchases = []
             })
           } finally {
+            isInitializing = false
             set((draft) => {
               draft.isLoading = false
             })
@@ -152,7 +189,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
           } catch (error) {
             console.error('Failed to refresh data:', error)
             set((draft) => {
-              draft.error = 'Failed to refresh shopping data'
+              draft.error = 'שגיאה ברענון נתוני הקניות'
             })
           } finally {
             set((draft) => {
@@ -188,7 +225,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
                 console.warn('Failed to save to database (offline?), saving locally:', dbError)
                 // If database fails, create locally with a temporary ID
                 newItem = {
-                  id: `offline-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                  id: `offline-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
                   name,
                   category,
                   isInCart: false,
@@ -200,7 +237,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
             } else {
               // For guest users, create item locally
               newItem = {
-                id: `guest-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                id: `guest-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
                 name,
                 category,
                 isInCart: false,
@@ -221,7 +258,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
           } catch (error) {
             console.error('Failed to add item:', error)
             set((draft) => {
-              draft.error = 'Failed to add item'
+              draft.error = 'שגיאה בהוספת הפריט'
             })
             return null
           } finally {
@@ -286,7 +323,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
           } catch (error) {
             console.error('Failed to update item:', error)
             set((draft) => {
-              draft.error = 'Failed to update item'
+              draft.error = 'שגיאה בעדכון הפריט'
             })
             throw error // Re-throw so the calling component can handle it
           } finally {
@@ -330,7 +367,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
           } catch (error) {
             console.error('Failed to delete item:', error)
             set((draft) => {
-              draft.error = 'Failed to delete item'
+              draft.error = 'שגיאה במחיקת הפריט'
             })
             throw error // Re-throw so the calling component can handle it
           } finally {
@@ -447,7 +484,7 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
           } catch (error) {
             console.error('Failed to clear purchased items:', error)
             set((draft) => {
-              draft.error = 'Failed to clear purchased items'
+              draft.error = 'שגיאה בהעברת הפריטים שנקנו להיסטוריה'
             })
           } finally {
             set((draft) => {
@@ -531,10 +568,22 @@ export const useShoppingDataStore = create<ShoppingDataState>()(
         name: STORAGE_KEYS.SHOPPING_DATA,
         storage: createJSONStorage(() => localStorage),
         partialize: (state) => ({
+          // Persist items so guest/offline data survives a refresh
+          items: state.items,
+          recentPurchases: state.recentPurchases,
           selectedListId: state.selectedListId,
           filters: state.filters,
           searchQuery: state.searchQuery
-        })
+        }),
+        merge: (persistedState, currentState) => {
+          const persisted = (persistedState ?? {}) as Partial<ShoppingDataState>
+          return {
+            ...currentState,
+            ...persisted,
+            items: (persisted.items ?? []).map(reviveItemDates),
+            recentPurchases: (persisted.recentPurchases ?? []).map(reviveItemDates)
+          }
+        }
       }
     ),
     { name: 'shopping-data-store' }

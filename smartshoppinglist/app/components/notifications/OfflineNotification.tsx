@@ -16,12 +16,15 @@ export const OfflineNotification: React.FC = () => {
     // Check initial status
     setIsOnline(navigator.onLine)
 
+    let hideTimer: ReturnType<typeof setTimeout> | undefined
+
     // Listen for online/offline events
     const handleOnline = () => {
       setIsOnline(true)
       setShowNotification(true)
       // Auto-hide success notification after 3 seconds
-      setTimeout(() => setShowNotification(false), 3000)
+      clearTimeout(hideTimer)
+      hideTimer = setTimeout(() => setShowNotification(false), 3000)
     }
 
     const handleOffline = () => {
@@ -33,6 +36,7 @@ export const OfflineNotification: React.FC = () => {
     window.addEventListener('offline', handleOffline)
 
     return () => {
+      clearTimeout(hideTimer)
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }

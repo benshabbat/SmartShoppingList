@@ -43,7 +43,7 @@ export const calculations = {
     return total > 0 ? Math.round((value / total) * 100) : 0
   },
   progress: (current: number, total: number): number => {
-    return Math.round((current / total) * 100)
+    return total > 0 ? Math.round((current / total) * 100) : 0
   }
 }
 

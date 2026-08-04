@@ -101,7 +101,7 @@ export const useUIStore = create<UIStore>()(
         // === TOAST ACTIONS ===
         addToast: (toast) =>
           set((state) => {
-            const id = Date.now().toString()
+            const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
             state.toasts.push({ ...toast, id })
           }),
 

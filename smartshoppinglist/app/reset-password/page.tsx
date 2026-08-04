@@ -10,20 +10,56 @@ function ResetPasswordForm() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [sessionReady, setSessionReady] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
 
   useEffect(() => {
-    // Check if this is a password reset flow
-    const accessToken = searchParams.get('access_token')
-    const refreshToken = searchParams.get('refresh_token')
-    
-    if (accessToken && refreshToken) {
-      // Set the session from the URL parameters
-      supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      })
+    let cancelled = false
+
+    const establishSession = async () => {
+      // PKCE flow delivers a one-time code in the query string
+      const code = searchParams.get('code')
+      // Implicit flow delivers tokens in the hash fragment (#access_token=...)
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+      const accessToken = hashParams.get('access_token') ?? searchParams.get('access_token')
+      const refreshToken = hashParams.get('refresh_token') ?? searchParams.get('refresh_token')
+
+      try {
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code)
+          if (error) throw error
+        } else if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          })
+          if (error) throw error
+        } else {
+          // supabase-js may have already picked the session up from the URL
+          const { data } = await supabase.auth.getSession()
+          if (!data.session) {
+            if (!cancelled) {
+              setError('קישור האיפוס אינו תקין או שפג תוקפו. בקש קישור חדש מדף ההתחברות.')
+            }
+            return
+          }
+        }
+
+        if (!cancelled) {
+          setError(null)
+          setSessionReady(true)
+        }
+      } catch {
+        if (!cancelled) {
+          setError('קישור האיפוס אינו תקין או שפג תוקפו. בקש קישור חדש מדף ההתחברות.')
+        }
+      }
+    }
+
+    establishSession()
+    return () => {
+      cancelled = true
     }
   }, [searchParams])
 
@@ -122,7 +158,7 @@ function ResetPasswordForm() {
 
           <button
             type="submit"
-            disabled={loading || !password || !confirmPassword}
+            disabled={loading || !password || !confirmPassword || !sessionReady}
             className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {loading ? 'מעדכן...' : 'עדכן סיסמא'}
